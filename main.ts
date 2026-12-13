@@ -4,7 +4,7 @@
 // in: it copies game/ and screenshots/ beside this file into the output directory
 // (/output in the grader, MAKEFUN_OUTPUT_DIR elsewhere) and writes dossier.json
 // with the vendored make.fun library, exactly as the kit specifies.
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-game.ts';
@@ -20,7 +20,29 @@ const caps: DossierCaps = {
   game_path_max_bytes: 1000,
 };
 
+// Self-check before handing in: the entry must be complete on disk, so a broken
+// checkout fails here with a plain message instead of inside the grader.
+function selfCheck(): string[] {
+  const problems: string[] = [];
+  if (!existsSync(join(here, 'game', 'index.html'))) problems.push('game/index.html is missing');
+  const shots = existsSync(join(here, 'screenshots'))
+    ? readdirSync(join(here, 'screenshots')).filter((n) => /\.(jpe?g|png)$/i.test(n))
+    : [];
+  if (shots.length < 3 || shots.length > 4) problems.push(`screenshots/ holds ${shots.length} images, want 3 or 4`);
+  for (const name of shots) {
+    const bytes = statSync(join(here, 'screenshots', name)).size;
+    if (bytes > 262144) problems.push(`screenshots/${name} is ${bytes} bytes, over the 256 KiB cap`);
+  }
+  return problems;
+}
+
 function handIn(): void {
+  const problems = selfCheck();
+  if (problems.length) {
+    for (const p of problems) console.error('Orbital Post self-check:', p);
+    process.exitCode = 1;
+    return;
+  }
   mkdirSync(out, { recursive: true });
   cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
   mkdirSync(join(out, 'screenshots'), { recursive: true });
